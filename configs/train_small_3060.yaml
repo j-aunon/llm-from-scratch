@@ -1,0 +1,76 @@
+# Minimal single-GPU (RTX 3060 12GB) config for training a small GPT-style LM from scratch.
+#
+# Notes:
+# - If you hit OOM, reduce `data.block_size` first, then `train.micro_batch_size`.
+# - Keep `train.grad_accum_steps` high enough to reach a reasonable effective batch size.
+
+seed: 1337
+
+tokenizer:
+  # Options:
+  # - type: "hf"           (loads AutoTokenizer from `name_or_path`)
+  # - type: "sp_unigram"   (loads tokenizer saved by scripts/train_tokenizer.py)
+  type: hf
+  name_or_path: gpt2
+
+data:
+  # If set, training loads tokenized blocks from this path via datasets.load_from_disk().
+  # prepared_path: data/pile_wiki_blocks
+
+  dataset_name: EleutherAI/pile
+  subset_preferred: "Wikipedia (en)"
+  split: train
+  streaming: true
+  shuffle_buffer: 10_000
+
+  # Validation for streaming mode uses a small fixed prefix shard (see README).
+  val_num_examples: 5_000
+
+  block_size: 256
+  num_workers: 2
+
+model:
+  # ~82M params-ish with vocab_size=50k; smaller if vocab_size=32k.
+  n_layer: 12
+  n_head: 12
+  n_embd: 768
+  resid_pdrop: 0.1
+  embd_pdrop: 0.1
+  attn_pdrop: 0.1
+
+train:
+  output_dir: runs/gpt_wiki_small
+  mixed_precision: fp16
+
+  micro_batch_size: 2
+  grad_accum_steps: 16
+
+  max_steps: 20_000
+  lr: 3.0e-4
+  weight_decay: 0.1
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  adam_eps: 1.0e-8
+  max_grad_norm: 1.0
+
+  warmup_steps: 1_000
+  lr_scheduler: cosine   # [cosine, linear]
+
+  gradient_checkpointing: true
+
+  log_every_steps: 20
+  eval_every_steps: 500
+  eval_max_batches: 50
+  save_every_steps: 500
+  keep_last_n_checkpoints: 3
+
+  sample_prompt: "The history of"
+  sample_every_steps: 500
+  sample_max_new_tokens: 80
+  sample_temperature: 0.9
+  sample_top_p: 0.95
+
+wandb:
+  enabled: false
+  project: gpt-from-scratch
+  run_name: ""
